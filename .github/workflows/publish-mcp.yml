@@ -1,0 +1,45 @@
+name: Publish Passvela MCP
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish publicly to the official MCP Registry (unchecked = validate only)
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Prepare public listing
+        run: |
+          set -eu
+          cat > server.json <<EOF
+          {
+            "\$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+            "name": "io.github.${GITHUB_REPOSITORY_OWNER}/passvela-mcp",
+            "title": "Passvela",
+            "description": "Compare AI subscription prices and features, find guides and get purchase links with Passvela.",
+            "version": "1.0.0",
+            "websiteUrl": "https://passvela.com/en/mcp",
+            "remotes": [{"type": "streamable-http", "url": "https://passvela.com/mcp"}]
+          }
+          EOF
+          cat server.json
+      - name: Download verified publisher and validate listing
+        run: |
+          set -eu
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.39/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo 'df2520b60945e54538e966cd5f62c35e0cfea254a6b460043adf6cda3582bd29  publisher.tar.gz' | sha256sum -c -
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate
+      - name: Publish using GitHub identity
+        if: inputs.publish
+        run: |
+          set -eu
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
